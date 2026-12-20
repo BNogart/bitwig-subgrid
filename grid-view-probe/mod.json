@@ -1,0 +1,19 @@
+﻿{
+  "manifest_version": 2,
+  "mod": {
+    "id": "grid-view-probe",
+    "name": "Devices: SubGrid",
+    "area": "Devices",
+    "version": "0.2.0",
+    "author": "BNogart",
+    "description": "Beta. Organise a Grid with SubGrids (modules collapsed into one block with pins, opened in their own view), harnesses and port tags, in an alternate native Grid view. The Grid itself and its sound never change.",
+    "documentation": "guide"
+  },
+  "built_against": {"bitwig_version": "6.1.7", "platform": "windows", "architecture": "x64"},
+  "resources": {
+    "guide": {"kind": "file", "path": "BETA.md", "media_type": "text/markdown"},
+    "readme": {"kind": "file", "path": "README.md", "media_type": "text/markdown"}
+  },
+  "requires": [{"id": "action-menu-composition-framework", "min_version": "0.9.0-dev.4"}, {"id": "inspector-composition-framework", "min_version": "0.3.0-dev.2"}],
+  "registrations": [{"id": "actions", "consumer": "action-menu-composition-framework", "descriptor": "actions.properties", "jar": "helper.jar"}, {"id": "inspector", "consumer": "inspector-composition-framework", "descriptor": "inspector-blocks.properties", "jar": "helper.jar"}]
+}

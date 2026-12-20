@@ -1,0 +1,4 @@
+# build outputs
+grid-view-probe/dist/
+grid-view-probe/hooks.last.json
+grid-view-probe/mod.finished.json
