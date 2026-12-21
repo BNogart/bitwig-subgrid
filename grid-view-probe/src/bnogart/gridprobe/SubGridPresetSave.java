@@ -29,6 +29,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -141,6 +142,24 @@ final class SubGridPresetSave {
             log("4/5 copy pruned: kept " + kept + ", deleted " + drop.size() + ", now " + left);
             if (left != kept) { log("the copy still has " + left + " modules (want " + kept + "); not saved"); return; }
 
+            // 4b (0.2.1; user: leave out FX chains): the device's own FX chains (Pre/Post/Wet FX…) belong to the whole
+            // device, not to the SubGrid; their devices are removed from the copy, so a SubGrid preset holds the Grid
+            // only (a Convolution's impulse response in Post FX had blocked the save). Bitwig's remove-from-chain,
+            // k3K.beI(sgH, false), takes a device off the chain's device list (vP2.y3f, as IvP() lists it); MgQ(sgH)
+            // works on another list and does nothing here. The copy is detached (step 3); the project is checked in 5
+            int chains = 0, removed = 0;
+            if (copy instanceof com.bitwig.ramona.core.IqI copyTree)
+                for (Object o : com.bitwig.ramona.core.m1k.Gef(copyTree, com.bitwig.flt.document.core.master.device.k3K.class, (String) null)) {
+                    com.bitwig.flt.document.core.master.device.k3K chain = (com.bitwig.flt.document.core.master.device.k3K) o;
+                    chains++;
+                    for (Object d : new ArrayList<>(chain.IvP()))
+                        if (d instanceof sgH device) {
+                            try { chain.beI(device, false); removed++; }
+                            catch (RuntimeException | LinkageError failure) { log("could not remove a device from an FX chain", failure); }
+                        }
+                }
+            log("4b/5 FX chains left out: " + removed + " device(s) removed from " + chains + " chain(s)");
+
             // 5: the project must be untouched
             Set<Object> liveAfter = identitySet(group.grid.dvk());
             if (liveAfter.size() != liveBefore || !liveAfter.containsAll(liveModules)) {
@@ -157,9 +176,20 @@ final class SubGridPresetSave {
             header = null; copy = null; // released when written
             // dev.95 (audit: lifecycle): Bitwig's writer (a3u.run) releases the preset it is given, on success and
             // on failure, so out is not released again here; only if the writer never starts
+            // 0.2.1: the files the preset would embed are resolved first; a missing one stops the save with a
+            // notification naming it (Bitwig's writer would refuse the whole preset). A write failure also notifies
+            String missing = missingFiles(out, group.name(), liveFiles(live));
+            if (missing != null) {
+                release(out); release(heldHeader); disposeCopy(heldCopy, projectRoot);
+                ProbeNotice.post(missing, true);
+                return;
+            }
             Writer writer = new Writer(out, file, failure -> {
                 try {
-                    if (failure != null) log("Bitwig could not write " + file, failure);
+                    if (failure != null) {
+                        log("Bitwig could not write " + file, failure);
+                        ProbeNotice.post("\"" + group.name() + "\" was not saved as a preset: " + (failure.getMessage() != null ? failure.getMessage() : failure.getClass().getSimpleName()), true);
+                    }
                     else {
                         log("5/5 saved " + file + " (" + file.length() + " bytes, " + keptCount + " modules); the project is unchanged");
                         SubGridInterface.writePreset(rows, file); // dev.73: its Inputs/Outputs rows go with it
@@ -174,6 +204,70 @@ final class SubGridPresetSave {
             release(header);
             disposeCopy(copy, root(live));
         }
+    }
+
+    /**
+     * 0.2.1: the copy is loaded back from a temporary file, so its file table holds names that resolve nowhere
+     * (project-relative "samples/…", "wavetables/…"). The live device's entries resolve (Bitwig wrote them in step
+     * 1): its files (file references GDs → ZRB() → Qgw.BBg()), keyed by their name (Mmq.Bqk()), else their path text
+     * (XUO()), and by their own file name, because step 1 embeds a nameless file (e.g. from the Library) and renames
+     * it "wavetables/<file>". A key two different files share is not used.
+     */
+    private static Map<String, File> liveFiles(Object live) {
+        Map<String, File> files = new java.util.HashMap<>();
+        if (!(live instanceof com.bitwig.ramona.core.IqI tree)) return files;
+        try {
+            for (Object o : com.bitwig.ramona.core.m1k.Gef(tree, com.bitwig.flt.document.core.master.GDs.class, (String) null)) {
+                com.bitwig.flt.document.core.master.Qgw q = ((com.bitwig.flt.document.core.master.GDs) o).ZRB();
+                File f = q == null ? null : q.BBg();
+                if (f == null || !f.isFile()) continue;
+                for (String k : new String[] { fileKey(q), "file:" + f.getName() }) {
+                    if (k.isEmpty()) continue;
+                    if (!files.containsKey(k)) files.put(k, f);
+                    else if (files.get(k) != null && !files.get(k).equals(f)) files.put(k, null); // ambiguous
+                }
+            }
+        } catch (RuntimeException | LinkageError failure) { log("could not read the live device's files", failure); }
+        return files;
+    }
+
+    /** A file reference's key: its project-relative name (Mmq.Bqk()), else its path text (XUO()); "" if neither. */
+    private static String fileKey(com.bitwig.flt.document.core.master.Qgw q) {
+        String a = q.Bqk(), b = q.XUO();
+        return a != null && !a.isEmpty() ? a : b != null ? b : "";
+    }
+
+    /**
+     * 0.2.1 (user: Save as Preset did nothing): each file the preset would embed (inu.BZt()) that does not resolve is
+     * pointed at the live device's file (Mmq.ZRB(String), the path Bitwig's writer reads, Qgw.BBg()). One that still
+     * does not resolve is missing: the save stops, and the returned notification text names it; null when all resolve.
+     */
+    private static String missingFiles(jTE out, String name, Map<String, File> liveFiles) {
+        List<String> missing = new ArrayList<>();
+        try {
+            for (Object o : out.BZt()) {
+                if (!(o instanceof com.bitwig.flt.document.core.master.Qgw ref)) continue;
+                File f = ref.BBg();
+                if (f != null && f.isFile()) continue;
+                String key = fileKey(ref);
+                File liveFile = key.isEmpty() ? null : liveFiles.get(key);
+                if (liveFile == null && !key.isEmpty())
+                    liveFile = liveFiles.get("file:" + key.substring(Math.max(key.lastIndexOf('/'), key.lastIndexOf('\\')) + 1));
+                if (liveFile != null) {
+                    try {
+                        ref.ZRB(liveFile.getAbsolutePath());
+                        File now = ref.BBg();
+                        if (now != null && now.isFile()) continue;
+                    } catch (RuntimeException | LinkageError failure) { log("could not point " + key + " at the live device's file", failure); }
+                }
+                String file = !key.isEmpty() ? key : f != null ? f.getName() : "(no name)";
+                missing.add(file);
+                log("missing file for the preset: " + (f == null ? file : f.getAbsolutePath()));
+            }
+        } catch (RuntimeException | LinkageError failure) { log("could not check the preset's files", failure); return null; }
+        if (missing.isEmpty()) return null;
+        return "\"" + name + "\" was not saved as a preset: Bitwig can't find " + String.join(", ", missing)
+                + ". Restore the file, or replace the module that uses it, and save again.";
     }
 
     private static Set<Object> identitySet(java.util.Collection<?> items) {
@@ -229,7 +323,11 @@ final class SubGridPresetSave {
         private final Consumer<Exception> done;
 
         Writer(jTE preset, File file, Consumer<Exception> done) {
-            super(XAe.Gef(), preset, file, false, false);
+            // 0.2.1 (user: match how Bitwig saves presets): the Save Preset dialog's defaults (bhy: Bqk = true,
+            // ymo = false, passed as wBT(), kys()). The writer (LrQ) always embeds the project's own files; a file with
+            // a path text only with the second; any other file (e.g. from the Library or another drive) with the first.
+            // Before 0.2.1: false, false (such files were referred to by path)
+            super(XAe.Gef(), preset, file, true, false);
             this.done = done;
         }
 

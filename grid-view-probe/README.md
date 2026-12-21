@@ -508,6 +508,8 @@ The view switch shows in both views (dev.68 confirmed). To do later:
 25. **Done, confirmed after dev.124.** **Harness block grows too early (reported 2026-12-17):** a harness block grows from one cell to two as soon as the first wire is connected. It should stay one cell with one wire and grow only once a second wire is routed through it.
 26. **Unify view-dependent code (after release; user, 2026-12-18):** the probe view and SubGrid views share most behaviour, but the code still branches per view in about 40 places (drag and drop in `ViewLayout.commit` has one branch per view that repeats the same move / copy / guard checks, so the dev.142 guard had to go in twice). Make one path with the view as a parameter where the behaviour is the same; keep the real differences (members only, the interface panel).
 27. **Done in dev.226 (test).** **Delete on a SubGrid block deletes it (user, 2026-12-20, after dev.224):** today Delete on a SubGrid block explodes it (since dev.64), alone or in a multi-selection; Explode has its own command for that. Delete should delete the SubGrid: its member modules removed from the Grid by Bitwig (one Undo step, as Delete on modules) and the block with them. To decide when built: what happens to its harness blocks and tags inside, and its exposed rows' outside cables.
+28. **Save as Preset opens Bitwig's own Save Preset dialog (user, 2026-12-21, after 0.2.1-dev.11):** hand the SubGrid copy to Bitwig's dialog (bhV.beI(preset, file, …)): native name, creator, category, tags, description, Library location, overwrite prompt and embed options. Needs a way to know when the write ends or is cancelled (to release the copy and write the .pge.json rows). For now the probe passes the dialog's default embed options.
+29. **Own Inspector in the probe and SubGrid views (user, 2026-12-21; spike as 0.3.0-dev.1, after the 0.2.1 release):** a left column in the probe window with an Inspector model of its own (`aZy`), docked at the left like Bitwig's and built from Bitwig's own panels. The probe sets its target from its own selection: a native module → that module (Bitwig's module panel); a SubGrid, harness, tag or several blocks → the Grid device (the existing SubGrid, Harness and Selection blocks); nothing → the device panel. Bitwig's own Inspector is left alone (no more hiding of its native blocks). Spike questions: can a second Inspector model live in the probe window (host from a fresh native panel, as the Grid view); does setting its target build the native panels with the framework's blocks; a fixed-width left column in the layout.
 - **Input knobs on the SubGrid block (parked dev.167; done in dev.185–189 as hosted native knobs, confirmed working).** Known: the attenuator link (port item `gAn`: `uTm.beI()` port, `NVp.PJ3()` parameter `xdh`, a `G33`/`gSD`); the member's knob widget `apC` (bound with `apC.sCA(gSD)`; its own paint draws nothing inside the block; its gesture does nothing there). Bitwig's knob drags through its controller `dPw` (`apR.beI(dPl)` → `scr().beI(dPl)`) on an adjustable value built in `apR.rcd()` from `G33.odI()` (`qAF`), `z3j()` (`bMt`) and `sBA()`. Next try: drive that controller (or the value from `rcd()`) so Bitwig handles the long-running change, fine adjust, reset and value text itself. **Update from the parked SubGrid UI branch (`subgrid-2.0-ui-face`, dev.168–184):** a better route was found there: host a fresh knob as a real child of the block and route presses to it with a 1 × 1 rectangle, so Bitwig's own gesture (and Undo) runs, with no probe drag. Lay it out with `qFL()` after Bitwig's layout pass, never `eAJ()` mid-pass (that left new windows grey). See [SUBGRID-UI-FINDINGS.md](SUBGRID-UI-FINDINGS.md) section 6; its code references are on that branch.
 
 ## dev.69: port tags (after Altium's ports)
@@ -792,6 +794,36 @@ dev.99's row drag did nothing: Bitwig never sent drag events to the panel's gest
 
 At start-up the Inspector framework logs `block grid-view-probe/harness|subgrid|harness-module|subgrid-module: content failed; block not shown` with an `IllegalStateException: content returned null`, once per block. It is expected: a probe block's content is null while no SubGrid or harness is selected, and null is the framework's only way to leave a block out (its `Block` API has no condition). The blocks build as soon as one is selected (log: `Inspector: SubGrid block built for ...`). An empty widget instead would show an empty block with its header in every Device Inspector.
 
+**Current (2026-12-21, 0.2.1, Inspector Composition Framework 0.3.0-dev.2), after a Linux report.** There are five
+such blocks now, not four: `probe-selection` (dev.224, the multi-selection summary) follows the same pattern.
+
+| Block ID | Context | Content shown only while |
+|---|---|---|
+| `subgrid` | DEVICE | the current probe selection is a SubGrid (`ProbeInspector.subGrid`) |
+| `harness` | DEVICE | the current probe selection is a harness origin, destination or port tag (`harness`, `tagBlock` for a tag) |
+| `probe-selection` | DEVICE | there is no single current selection and the multi-selection is not empty (`multiPanel`) |
+| `subgrid-module` | MODULE | as `subgrid` |
+| `harness-module` | MODULE | as `harness` |
+
+- **Expected signature, exactly:** `block grid-view-probe/<one of the five IDs>: content failed; block not shown`,
+  followed by `java.lang.IllegalStateException: content returned null, not a Bitwig widget` thrown at
+  `bml.inspector.internal.Panels` (createBlock's fill). It comes in two batches: the three DEVICE blocks the first
+  time a Device Inspector is built, the two MODULE blocks the first time a module Inspector is built. Seen the same on
+  Windows (2026-12-21 log and the previous run: exactly these five, then `Inspector: SubGrid block built for
+  SubGrid 1`) and on Linux x64 (Xvfb); not platform-specific.
+- **Why it can't be silenced here:** framework 0.3.0-dev.2's `Block` has only `in`, `top`, `bottom` and `content`;
+  there is no whole-block condition. `Rows.when` hides rows inside a block, not its header. Returning null takes the
+  framework's failure path, which builds no block (the intended omission). No empty widget (it would leave a header),
+  no log filter, no exception suppression, no edits to the framework.
+- **What the log can't tell:** the framework reports each key (`content-<mod>/<block>/<context>`) once per process,
+  so after the first expected null, a later real failure of the same block in the same context is not logged. Check
+  the UI instead (TESTING.md test 150). Any other exception, or this message for another block ID, is not expected.
+- **Not expected, report it:** a selected SubGrid, harness block, tag or multi-selection with no usable panel; a
+  blank Inspector after deselection (`ProbeInspector.built` hides Bitwig's DEVICE and MODULE widgets only while a
+  probe item is the current selection); an exception other than the null-widget one.
+- Upstream: an opt-in whole-block condition in the framework would remove the messages; see the proposal kept apart
+  from this repo. If a newer framework adds one, the five conditions above move there, keeping single before multi.
+
 ## 0.1.0-dev.102: Routing in the module menu (backlog item 12)
 
 - The Grid's module menu has a new category, **Routing**, after Logic. Its row shows three tiles in the style of Bitwig's own (name on top, a picture of the module below): **Harness origin**, **Harness destination** and **Port tag**. The pictures are drawn by the probe's own block paint, as a block looks when just placed.
@@ -999,6 +1031,142 @@ dev.136 report: the preview still vanishes when the pointer rests, only for modu
 - each tick while an insert is under way in a SubGrid view, one line whenever its state changes: "SubGrid view insert: preview [module: Grid (x,y), view (x,y), widget at (x,y), shown true/false]", or "none (Bitwig has no preview module in the Grid)";
 - Bitwig's drag-clear events (drag left / drop), at most one line per 500 ms.
 
+## 0.2.1: Save as Grid preset fixed
+
+- 0.2.0's Save as Grid preset could fail silently ("Bitwig could not write"; log: "Cannot embed file … because the
+  file is missing"). The copy the probe writes is loaded back from a temporary file, so its file references only
+  had names that resolved nowhere; any SubGrid of a device that uses a sample or wavetable failed.
+- Fixed (dev.1–12): each file is resolved from the live device (Mmq.ZRB(String), the path Bitwig's writer reads;
+  matched by name, path text or file name, never by an ambiguous key). The device's FX chains are left out of the
+  preset (k3K.beI(sgH, false)). The writer gets the Save Preset dialog's default embed options (true, false). A file
+  that still does not resolve stops the save with a notification naming it; any write failure notifies too.
+- User-confirmed: project wavetable (gener4/6), Library wavetable embedded (gener7), FX chains and their WAV left
+  out. Not tested: an external sample (e.g. from Downloads) in a Sampler.
+- Cleanup: dev.3's project-folder fallback, dev.6's reflective removal of a missing file and the dev.1–12
+  diagnostics removed. Note: presets saved with dev.6 (e.g. genr.bwpreset) may hold a Convolution with no impulse
+  response; save them again.
+
+## 0.2.1-dev.12: match a renamed file by its own name
+
+- dev.11 test (SubGrid 2, a Library wavetable "ESW Basics - Sub Sine 03.wt"): with the dialog's defaults, step 1's
+  temporary preset now embeds the Library file and renames it "wavetables/ESW Basics - Sub Sine 03.wt"; the live
+  device keeps it nameless at its Library path, so the name lookup found nothing and the save stopped.
+- Each live file is also keyed by its own file name; a copy entry not found by its name is looked up by the last
+  part of it. Ambiguous keys (two different files) are still not used.
+
+## 0.2.1-dev.11: library files keyed safely
+
+- dev.10 works (user, SubGrid 5): chains 3 → 0, 1 → 0, 1 → 0, no devices left; gener4.bwpreset 46192 bytes, no
+  Convolution, Utility or WAV, embeds only wavetables/Standard Four.wt.
+- dev.10 test with a library wavetable (SubGrid 8, ESW Basics - Square Collection from the user's Library): saved
+  (gener5, 30507 bytes, 49 modules). The preset refers to the library file by its path and embeds nothing, as Bitwig's
+  writer does for a file that is not the project's (empty name). But its name is empty, so the live-file lookup keyed
+  it "": two different library files would have shared that key and one could get the other's path.
+- The key is now the name, else the path text (XUO()); an empty key is not used, and a key two different files share
+  is dropped as ambiguous (that file then stops the save with the notification instead of getting a wrong path).
+- User: match how Bitwig saves presets. Bitwig's Save Preset dialog (bhV) hands the preset to the same writer
+  (LrQ → a3u, the "collecting" progress popup) with two dialog options, default true and false. The writer always
+  embeds the project's own files; a file in a known location (path text set, e.g. the Library) only with the second;
+  any other file (e.g. a sample on another drive) only with the first. The probe passed false, false; it now passes
+  the dialog's defaults (true, false), so external files are embedded as Bitwig's own Save Preset does by default.
+- Deferred #28: open Bitwig's own Save Preset dialog for the SubGrid copy.
+
+## 0.2.1-dev.10: remove the FX devices with the right call
+
+- dev.9 log: every "removal" left the device listed (3 → 3, 1 → 1, 1 → 1; 5 devices still in the copy); gener3.bwpreset
+  still has the Convolution, the Utility and the WAV. k3K.MgQ(sgH) removes from another list (vP2.nhI); the chain's
+  devices are vP2.y3f (IvP()), removed by the public vP2/k3K.beI(sgH, boolean). Now beI(device, false).
+- Expected: chains 3 → 0, 1 → 0, 1 → 0; 0 devices still in the copy; the WAV no longer in the preset's file table.
+
+## 0.2.1-dev.9: why the FX chains stay in the preset
+
+- dev.8 works: SubGrid 5 (62 modules) saved, both files resolved from the live device (the project was saved by then), 88322 bytes. But Gener2.bwpreset still has the Post FX Convolution and the Wet FX Utility, and
+  embeds the WAV. So dev.5's "5 device(s) removed" did not take them out of what is written, and dev.6's "left over"
+  reasoning was wrong: the Convolution was still there.
+- Diagnostic: each chain's place, its device count before and after, each removal's effect (still listed, the
+  device's parent), and the devices still in the copy after step 4b.
+
+## 0.2.1-dev.8: set the path the writer reads
+
+- dev.7 test (SubGrid 5): the live device's files do resolve, in Bitwig's temp-projects folder (the open project is
+  unsaved), but pointing the copy at them with Qgw.Gef(File) did not change Qgw.BBg(), the path Bitwig's writer reads
+  ("still not resolved"). That path is the field Mmq.ymo, set by the public Mmq.ZRB(String). dev.3's project-folder
+  fallback had the same flaw. Both now use ZRB(absolute path).
+
+## 0.2.1-dev.7: the copy's files resolve from the live device
+
+- dev.6 test (SubGrid 5, with the Wavetable): the Grid's own file, the built-in "wavetables/Standard Four.wt", was
+  reported missing too. So no file was really missing: the copy's file table has project-relative names only, which
+  resolve nowhere from the temporary copy (and the open project reports no folder). dev.6's dropping of unused files
+  hid this for SubGrid 1.
+- Each copy entry that does not resolve is pointed at the live device's file of the same name (live GDs → ZRB() →
+  Qgw.BBg(), which Bitwig resolved when it embedded it in step 1), via Qgw.Gef(File), then checked again. The live
+  files are logged. dev.6's leaving out of unused missing files stays (the FX chains' files).
+
+## 0.2.1-dev.6: a missing file no Grid module uses is left out
+
+- dev.5 log: 4 chains emptied, 5 devices removed, but the Convolution's impulse response stayed in the preset's file
+  table (the pruned Wavetable's file did go), so the save still stopped.
+- The files the copy's Grid refers to are listed (its file references, GDs, m1k). A file that is missing AND that no
+  Grid module refers to is taken out of the preset's file table with Bitwig's own removal (inu.beI(Qgw, int,
+  boolean), by reflection, false = a plain removal); logged. A file that exists is embedded as before; a missing file
+  the Grid refers to still stops the save with the notification.
+- User (2026-12-20): works. Log: FX chains left out (4 chains, 5 devices), the WAV left out, "5/5 saved" (35033 bytes,
+  44 modules), project unchanged. Untested: a SubGrid with a module that uses a file (the Grid search found 0 files
+  here, as expected with the Wavetable outside SubGrid 1).
+
+## 0.2.1-dev.5: SubGrid presets leave out the device's FX chains
+
+- A full preset of the user's device shows the owner: the WAV is the impulse response of
+  a Convolution device in the Grid device's Post FX chain (an impulse response from another drive), not a
+  Grid module. The other file, wavetables/Standard Four.wt, is the Wavetable oscillator's (module 200). dev.4 log: the
+  open project reports no folder, so dev.3's fallback had nowhere to look.
+- User decision: leave out FX chains. After the prune, every device chain in the detached copy (found with Bitwig's
+  document search, m1k, k3K) is emptied with Bitwig's remove-from-chain (k3K.MgQ(sgH)); logged as step 4b. A SubGrid
+  preset now holds the Grid only. The project check (step 5) still runs before writing.
+- The dev.4 file-owner log and the (never built) dev.5 field search are removed; the missing-file notification stays.
+
+## 0.2.1-dev.4: which module owns the WAV
+
+- dev.3 did not go through: no "found in the project folder" line, so the project folder was not found or the name
+  did not resolve there. The project folder is now logged.
+- User: find which module the WAV belongs to, to judge whether the dependency can be dropped when no SubGrid module
+  uses it. Every file reference of the device (GDs; GDs.ZRB() is its entry in the file table) is logged, in the live
+  device and in the pruned copy, with its file and its owner up the parent links (the Grid module, its cell, in or
+  outside the SubGrid). Read-only.
+- Seen on disk: the project's samples/Polarity-MEQ-EQ-1796575135.wav was written at 12:11 local, the minute of the
+  first failed save; the project file (saved Dec 19) has no reference to it.
+
+## 0.2.1-dev.3: the preset finds the project's samples
+
+- dev.2 log: the reference is "samples/Polarity-MEQ-EQ-1796575135.wav", owned by the preset's file table (jTE), and
+  the file IS in the project's samples folder. So it was never missing: the copy is loaded back from a temporary
+  folder, where a project-relative name resolves to nothing (Bitwig's own step 1 embedded it fine). A probe bug,
+  hitting any SubGrid preset from a device that uses audio files. dev.1-2's "no SubGrid module uses it" was not
+  reliable: modules point into the file table, they do not hold the reference.
+- A reference that does not resolve is pointed at the project folder's file of that name (Qgw.Gef(File)), checked
+  again, and only reported missing if it still does not resolve.
+- Open: the preset may embed files only the pruned modules used (the table is the whole device's).
+
+## 0.2.1-dev.2: what owns the missing file
+
+- dev.1 log: 1 file to embed, missing, and no SubGrid module uses it; but the reference had no resolved path
+  ("(no path)"). Now its name and path text (Mmq.Bqk(), XUO()) name it, and its owner is logged up the parent links,
+  marked inside or outside the SubGrid, to decide whether the copy can drop it.
+
+## 0.2.1-dev.1: a preset save that Bitwig refuses says why
+
+- User: Save as Preset did nothing on 0.2.0. Log: steps 1-4 ran, then Bitwig's writer refused: "Cannot embed file
+  Polarity-MEQ-EQ-1796575135.wav because the file is missing". Bitwig embeds every file a preset refers to
+  (LrQ: the document's file list inu.BZt(), each Qgw.BBg()), and stops on a missing one. Not caused by the 0.2.0
+  cleanup (it removed log lines only).
+- Before writing, the files the preset would embed are checked. A missing one stops the save with a notification
+  naming it, and saying whether one of the SubGrid's modules uses it or only modules outside it (the copy may still
+  list the files of the modules it pruned). The log has the full path. Any other write failure also shows a
+  notification instead of failing silently.
+- Next, depending on what this shows: if the missing file belongs only to modules outside the SubGrid, drop it
+  from the copy so the save goes through.
+
 ## 0.2.0: beta
 
 - Version 0.2.0. The mod is shown as **Devices: SubGrid** (was Grid: View Probe; "Grid" is not one of Patchbay Launcher's categories, Devices is the closest), with a description of what it does; the
@@ -1013,6 +1181,7 @@ dev.136 report: the preview still vanishes when the pointer rests, only for modu
     modulator listings on preset save and import (dev.130, ModulatorLog), the Active toggle line (dev.233) and the
     press list (dev.234). The same-press rule of dev.234 stays.
   - BETA.md: tested only on Windows with Bitwig 6.1.7.
+- User (2026-12-20): harness Delete + Undo confirmed on the released 0.2.0 build (with the module-type check).
 
 ## 0.1.0-dev.237: destination side of a harness after Delete + Undo
 

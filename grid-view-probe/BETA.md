@@ -1,4 +1,4 @@
-# Devices: SubGrid 0.2.0 (beta)
+# Devices: SubGrid 0.2.1 (beta)
 
 A Patchbay mod for Bitwig Studio's Grid (Poly Grid and FX Grid). It lets you organise a large patch:
 collapse modules into **SubGrids**, bundle cables into **harnesses**, and connect ports by name with
@@ -41,7 +41,9 @@ A SubGrid is a group of modules shown as one block. Only the view changes; the m
 - **Explode:** removes the block and shows its modules again (nothing is deleted).
 - **Delete:** deletes the SubGrid with its modules. **Undo** brings everything back, block included.
 - **Presets:** **Save as Grid preset** saves the members as a Grid preset; **Import Preset as SubGrid...** (device
-  menu) brings a Grid preset in as a new SubGrid.
+  menu) brings a Grid preset in as a new SubGrid. The preset holds the Grid only: the device's FX chains (Pre, Post
+  and Wet FX) are left out. Samples and wavetables the members use are embedded as Bitwig's own Save Preset does by
+  default. If a file is missing, the save stops and a notification names it.
 
 ## Harnesses
 
@@ -84,9 +86,13 @@ without it the project opens normally, just without SubGrids, harnesses and tags
 - Not yet confirmed in testing: removing a wire by **double-clicking a harness or SubGrid pin**; dragging a cable
   **backwards** (from an input to an output) on those pins; **Undo of a group move**.
 - The menus and window still say **Grid View Probe**.
+- **Expected log lines:** the first time the Device and the module Inspector are built, the Inspector framework logs
+  `block grid-view-probe/subgrid|harness|probe-selection|subgrid-module|harness-module: content failed; block not
+  shown` with `content returned null`, once each. That is how a SubGrid, Harness or Selection panel is left out while
+  nothing of the probe is selected, not an error. Report a selected item with no panel, or a blank Inspector.
 - Tested only on Windows with Bitwig 6.1.7 (see Requirements).
 
 ## Reporting problems
 
-Please include the version (0.2.0), what you did, a screenshot, and Bitwig's log
+Please include the version (0.2.1), what you did, a screenshot, and Bitwig's log
 (`%LOCALAPPDATA%\Bitwig Studio\BitwigStudio.log`, lines starting with `[grid-view-probe]`).
