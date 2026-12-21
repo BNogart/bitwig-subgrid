@@ -4,7 +4,7 @@
     "id": "grid-view-probe",
     "name": "Devices: SubGrid",
     "area": "Devices",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "author": "BNogart",
     "description": "Beta. Organise a Grid with SubGrids (modules collapsed into one block with pins, opened in their own view), harnesses and port tags, in an alternate native Grid view. The Grid itself and its sound never change.",
     "documentation": "guide"

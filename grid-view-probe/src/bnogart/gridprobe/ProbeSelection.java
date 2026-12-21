@@ -202,6 +202,10 @@ final class ProbeSelection {
         Sel old = current;
         if (old != null && old.item == item && old.editor == editor) return;
         current = new Sel(item, editor, canvas, editor.QDQ(), false);
+        // dev.16: as a click on a module in the OG Grid, the Grid's device becomes its track's selected device again
+        // (after another device was selected in Bitwig); nothing changes when it is selected already
+        try { if (ProbeInspector.otherDeviceSelected(current.grid())) ProbeInspector.selectGridDevice(current.grid()); }
+        catch (RuntimeException | LinkageError failure) { GridProbe.MOD.log("Selection: could not select the Grid device again", failure); }
         // As a press on empty Grid space clears it (dWh -> dWk.qaW): the Inspector then shows the Grid
         // device, where the probe panel lives; an empty list left it showing nothing (dev.57 log).
         ProbeInspector.beforeClear(); // what the Inspector showed, to show it again for the block

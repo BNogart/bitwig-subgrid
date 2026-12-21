@@ -1,6 +1,6 @@
 # Devices: SubGrid
 
-**0.2.0, beta.** What it does, how to use it and the known issues: [BETA.md](BETA.md). The rest of this file is the
+**0.3.0, beta.** What it does, how to use it and the known issues: [BETA.md](BETA.md). The rest of this file is the
 development record (newest builds near the end).
 
 Started as an experimental probe for the PGE alternate Grid view. It opens a **second, unmodified native Grid view** of the Grid you are looking at, docked in Bitwig's main window or in its own window. The probe's Grid has a **#152633** background with **#213F52** grid lines, so you can tell it apart from Bitwig's own Grid, which keeps its normal colors.
@@ -509,7 +509,7 @@ The view switch shows in both views (dev.68 confirmed). To do later:
 26. **Unify view-dependent code (after release; user, 2026-12-18):** the probe view and SubGrid views share most behaviour, but the code still branches per view in about 40 places (drag and drop in `ViewLayout.commit` has one branch per view that repeats the same move / copy / guard checks, so the dev.142 guard had to go in twice). Make one path with the view as a parameter where the behaviour is the same; keep the real differences (members only, the interface panel).
 27. **Done in dev.226 (test).** **Delete on a SubGrid block deletes it (user, 2026-12-20, after dev.224):** today Delete on a SubGrid block explodes it (since dev.64), alone or in a multi-selection; Explode has its own command for that. Delete should delete the SubGrid: its member modules removed from the Grid by Bitwig (one Undo step, as Delete on modules) and the block with them. To decide when built: what happens to its harness blocks and tags inside, and its exposed rows' outside cables.
 28. **Save as Preset opens Bitwig's own Save Preset dialog (user, 2026-12-21, after 0.2.1-dev.11):** hand the SubGrid copy to Bitwig's dialog (bhV.beI(preset, file, …)): native name, creator, category, tags, description, Library location, overwrite prompt and embed options. Needs a way to know when the write ends or is cancelled (to release the copy and write the .pge.json rows). For now the probe passes the dialog's default embed options.
-29. **Own Inspector in the probe and SubGrid views (user, 2026-12-21; spike as 0.3.0-dev.1, after the 0.2.1 release):** a left column in the probe window with an Inspector model of its own (`aZy`), docked at the left like Bitwig's and built from Bitwig's own panels. The probe sets its target from its own selection: a native module → that module (Bitwig's module panel); a SubGrid, harness, tag or several blocks → the Grid device (the existing SubGrid, Harness and Selection blocks); nothing → the device panel. Bitwig's own Inspector is left alone (no more hiding of its native blocks). Spike questions: can a second Inspector model live in the probe window (host from a fresh native panel, as the Grid view); does setting its target build the native panels with the framework's blocks; a fixed-width left column in the layout.
+29. **Done differently in 0.3.0:** Bitwig's own Inspector shows the probe's panels from the first click (the Grid device is selected when the probe opens); the own column below was tried and dropped (user: one Inspector only). Original entry: **Own Inspector in the probe and SubGrid views (user, 2026-12-21; spike as 0.3.0-dev.1, after the 0.2.1 release):** a left column in the probe window with an Inspector model of its own (`aZy`), docked at the left like Bitwig's and built from Bitwig's own panels. The probe sets its target from its own selection: a native module → that module (Bitwig's module panel); a SubGrid, harness, tag or several blocks → the Grid device (the existing SubGrid, Harness and Selection blocks); nothing → the device panel. Bitwig's own Inspector is left alone (no more hiding of its native blocks). Spike questions: can a second Inspector model live in the probe window (host from a fresh native panel, as the Grid view); does setting its target build the native panels with the framework's blocks; a fixed-width left column in the layout.
 - **Input knobs on the SubGrid block (parked dev.167; done in dev.185–189 as hosted native knobs, confirmed working).** Known: the attenuator link (port item `gAn`: `uTm.beI()` port, `NVp.PJ3()` parameter `xdh`, a `G33`/`gSD`); the member's knob widget `apC` (bound with `apC.sCA(gSD)`; its own paint draws nothing inside the block; its gesture does nothing there). Bitwig's knob drags through its controller `dPw` (`apR.beI(dPl)` → `scr().beI(dPl)`) on an adjustable value built in `apR.rcd()` from `G33.odI()` (`qAF`), `z3j()` (`bMt`) and `sBA()`. Next try: drive that controller (or the value from `rcd()`) so Bitwig handles the long-running change, fine adjust, reset and value text itself. **Update from the parked SubGrid UI branch (`subgrid-2.0-ui-face`, dev.168–184):** a better route was found there: host a fresh knob as a real child of the block and route presses to it with a 1 × 1 rectangle, so Bitwig's own gesture (and Undo) runs, with no probe drag. Lay it out with `qFL()` after Bitwig's layout pass, never `eAJ()` mid-pass (that left new windows grey). See [SUBGRID-UI-FINDINGS.md](SUBGRID-UI-FINDINGS.md) section 6; its code references are on that branch.
 
 ## dev.69: port tags (after Altium's ports)
@@ -1030,6 +1030,262 @@ The dev.137 diagnostic code (preview-state lines and drag-clear lines) is kept; 
 dev.136 report: the preview still vanishes when the pointer rests, only for modules dragged in from the module bar (moving a placed module is fine). The dev.136 log has no "insert preview ended without a drop" line: the join window stayed open, so the probe did not stop showing the preview that way. A placed module is a SubGrid member and always shown; an insert is Bitwig's temporary preview module, shown in the contents view only through the join window, so the cause is on that path but not yet known. Logging only:
 - each tick while an insert is under way in a SubGrid view, one line whenever its state changes: "SubGrid view insert: preview [module: Grid (x,y), view (x,y), widget at (x,y), shown true/false]", or "none (Bitwig has no preview module in the Grid)";
 - Bitwig's drag-clear events (drag left / drop), at most one line per 500 ms.
+
+## 0.3.0: SubGrid and Harness panels in Bitwig's Inspector from the first click
+
+- The problem (since 0.2.0): the SubGrid and Harness panels appeared in Bitwig's Inspector only after Bitwig had
+  shown the Grid device once (a click on the device or on empty Grid space).
+- Why: those panels are blocks on Bitwig's Device panel (Inspector framework), and Bitwig builds a Device panel only
+  for the device's Inspector object (lCP). That object is the target of the track's device selection
+  (".../owned_main_tracks#N/display_settings(display …)/device_selection"), made by Bitwig when a device is selected
+  there; it is shared and follows the selected device.
+- Fixed (dev.15–17): opening the probe selects its Grid device in its track, as a click on the device does
+  (Eoh.beI(List.of(device)); Bitwig makes the object). Selecting another device in Bitwig deselects the probe's
+  block at once (checked in Bitwig's Inspector rebuild, and on the probe's tick) and Bitwig's Inspector shows that
+  device; selecting a probe block selects the Grid device again. User-confirmed, with the Arpeggiator.
+- Not adopted (dev.1–14, all removed): an own Inspector column in the probe window (two Inspectors; user: one
+  only), switching Bitwig's Inspector off, an own panel without a target (Bitwig refuses it), a block built on a
+  borrowed panel with a text fallback, and selecting into the Grid editor's module selection (the wrong selection).
+  A dev.13 test build put the outer device into its remote controls editor selection; dev.15 found it already empty.
+- Regression found in the first 0.3.0 build (user: in a SubGrid view the Inspector did not follow native module
+  selections; skips while dragging): a dev.5 check (a SubGrid's own members selected in Bitwig were the probe's own
+  doing, from dev.4's members-as-selection, removed in dev.8) was left in. In a SubGrid view every module is a
+  member, so a module selection never ended the view's SubGrid context: the Inspector kept building the SubGrid
+  block on the module panel, about 40 times in 0.2 s during a drag (log). Removed; as 0.2.1 again.
+- Also in 0.3.0: a harness re-routed through port tags keeps its cables (0.2.2-dev.1).
+- Requires Framework: Inspector 0.3.0-dev.2 or later (unchanged).
+
+## 0.3.0-dev.17: no delay before another device's Inspector
+
+- dev.16 confirmed (user: "it works"; log: "deselected (another device selected in Bitwig)"), but with a delay: the
+  check ran on the probe's 500 ms tick.
+- dev.17: also checked in the Inspector rebuild Bitwig makes at once when another device is selected; the probe builds
+  Bitwig's panel as it is and drops its block selection right after (the tick check stays as a backup).
+
+## 0.3.0-dev.16: another device selected in Bitwig ends the probe's block selection
+
+- dev.15 confirmed (user: "it worked"; log: "Grid device "Poly Grid" selected in its track (as a click); Bitwig made
+  its Inspector object …" with another device selected before; with the Grid device already selected, its existing
+  object was found and used). The Inspector object is the TRACK's (device_selection/selection_properties): shared,
+  it follows whichever device is selected.
+- User: selecting the Arpeggiator with the probe open does not show its Inspector until the probe closes. Log: a
+  harness stayed selected in the probe, so the probe kept setting the Inspector back to the Grid while Bitwig moved
+  it to the Arpeggiator.
+- dev.16, as the OG Grid: when the track's device selection holds devices but not this Grid's (read from its items,
+  Muq.CMT), the probe drops its block selection (and a multi-selection in its editors), logged "deselected (another
+  device selected in Bitwig)", and leaves the Inspector to Bitwig. Selecting a probe block then selects the Grid's
+  device in its track again (as a click on a module in the OG Grid). "Already selected" now reads the selection's
+  items, not the shared object.
+- The framework's "content returned null" at a panel build stays: it is how a block is left out (see above).
+
+## 0.3.0-dev.15: the Grid device selected in its track when the probe opens
+
+- dev.14 (user: "nothing … would it be simpler to select the actual grid device once we … open the grid?"); log:
+  the exact selection's owner is the Grid patch (nWI), not a device, and after the user's click the Inspector object
+  Bitwig shows (lCP) is under the TRACK's device selection (".../owned_main_tracks#0/display_settings(display …)/
+  device_selection/selection_properties"). dev.11–14 aimed at the Grid editor's module selection: wrong one; removed.
+- dev.15: when the probe opens (its first tick), and again on a probe block click if still needed, the Grid's device
+  is put in its track's device selection (Eoh.beI(List.of(device)), as a click on the device), unless Bitwig already
+  shows that device's Inspector object; Bitwig makes lCP. Visible: the device becomes its track's selected device.
+  Logged "Grid device … selected in its track (as a click); Bitwig made its Inspector object …".
+- dev.13 leftover: the outer device's remote_controls_editor_selection is emptied once if it holds exactly one item
+  (dev.14 could not read it: its list is null when empty).
+
+## 0.3.0-dev.14: the exact Grid selection; dev.13's change undone
+
+- dev.13 log: the device found by walking up from the Grid is the outer instrument device (devices#0, "Poly Grid");
+  "two levels below" matched its remote_controls_editor_selection, and the probe put the device into it (a view
+  setting, empty before; not what was meant). Bitwig made nothing. lCP lives deeper: ".../devices#0/device_contents/
+  child_components#7/display_settings(display …)/selection".
+- dev.14: only a selection with exactly that full name ("…/child_components#N/display_settings(…)/selection"),
+  only if there is exactly one; the item put in it is its own owner (child_components#N), if that is a device (sgH,
+  what Bitwig's Grid kind accepts). Otherwise nothing is changed and the matches are logged.
+- dev.13's change undone once: the outer device's remote_controls_editor_selection is emptied again if it holds
+  exactly that device. Logged "dev.13's change undone".
+
+## 0.3.0-dev.13: the Grid device's selection found by structure
+
+- dev.12 log: "no selection in this Grid device's display settings (Poly Grid/display_settings(…)": the device prints
+  as its name, not its path, so the path match never matched. Bitwig was not asked.
+- dev.13: the selection whose parent's parent is the Grid device; if none, the selections seen are logged.
+
+## 0.3.0-dev.12: dev.11's selection lookup fixed
+
+- dev.11 (user: didn't work); log: two probe bugs, Bitwig was never asked. The first selection found under the Grid
+  device was an auxiliary device's (".../auxiliary_devices#33/.../panel_editor_display_settings(…)/panel_item_selection"),
+  and its size read failed (-1: edx() is declared in Muq, looked up on Eoh).
+- dev.12: only "<Grid device>/display_settings(display …)/selection", one level below the device; size read from Muq;
+  an unreadable size is logged and left alone.
+
+## 0.3.0-dev.11: Bitwig makes the Grid's Inspector object, as a device click
+
+- dev.10 (user: "it was only text"); log: before the first click on the Grid device the pane shows nothing, so there
+  is no Device panel to build the blocks on. Afterwards everything works: the Inspector is set to the Grid device's
+  Inspector object (lCP, one per Grid device) and the framework adds the probe's blocks to that Device panel.
+- Found in Bitwig's code how lCP is made: it is the target of the selection object in the Grid device's display
+  settings (Eoh, ".../child_components#N/display_settings(display …)/selection"). When that selection changes it
+  recomputes its target (Eoh.cHh): with items, their kind makes one; for a Grid device (sgH) the kind TDZ makes lCP
+  (TDZ.sCA → lCP.beI(selection, …)); with no items, none (why an empty selection made nothing in dev.3). A click on
+  the Grid device puts the device in that selection.
+- dev.11 (user: "we just need to tell bitwig there is a grid lcp"): the first time a probe block is selected and lCP
+  does not exist, the probe puts the Grid device in that selection (Eoh.beI(List.of(device)), as the click does),
+  only if it is empty, once per selection; Bitwig makes lCP itself; the Inspector is set to it. Logged "Bitwig made
+  the Grid's Inspector object (as a device click)". The off-screen panel idea (written, not built) was dropped.
+- To check: whether that selection (and lCP) is saved with the project (as after a device click today).
+
+## 0.3.0-dev.10: the real blocks in Bitwig's Inspector pane
+
+- dev.9 (user, screenshots): the custom text shows in Bitwig's own Inspector pane on the first click, for a harness
+  and a SubGrid, without the device object; the Inspector button still shows and hides the pane. The pane shrank to
+  the text's width.
+- dev.10: the real Harness, SubGrid or Selection block, built on the panel Bitwig built in the pane (a fully set-up
+  Inspector panel, e.g. the channel-selection panel R3m), as the framework builds its blocks; put in the pane's body
+  slot. The group is marked as Bitwig marks a built panel (fBD(true)) and set to fill the width. Fallback: dev.9's
+  text lines. Logged "Inspector: <title> shown in Bitwig's Inspector pane (…)".
+
+## 0.3.0-dev.9: test, custom info in Bitwig's Inspector pane
+
+- dev.8 (user: didn't work); log: Bitwig's pane showed a channel-selection target (R3m) for the harness; putting the
+  ProbePanel in the pane threw IllegalStateException in aNg.kwH (a panel's setup data, which only exists once a panel
+  has a target). An Inspector panel object without a target is not possible; ProbePanel removed.
+- dev.9 (user: "can we display a custom info in the No selected item inspector panel?"): when a probe block is
+  selected and the pane shows nothing usable, a vertical group with two plain native widgets from Bitwig's static
+  Inspector helpers ("Grid View Probe", a "Selected" row with the block's name) goes into the pane's body slot
+  (aZy.ymo). Logged "Inspector: test: custom info shown …".
+
+## 0.3.0-dev.8: test build, the probe's block in Bitwig's own Inspector pane
+
+- User (stopped dev.7 before testing): the requirement is the real Inspector pane, the one the Inspector button in
+  the menu shows and hides, showing the probe's content in probe and SubGrid views; not a column in the Grid view.
+  Possible as: the probe fills Bitwig's own Inspector pane (its model aZy's body, aZy.ymo) with its own panel. Not
+  found possible: a new pane of its own with its own button (side panels are fixed entries in the project's view
+  settings).
+- Removed: the probe window's Inspector column (dev.1–7), the switching of Bitwig's Inspector (dev.7 InspectorSwap),
+  and the SubGrid-members selection (dev.4); every block clears Bitwig's module selection with qaW() again (0.2.x).
+- Kept and now aimed at Bitwig's Inspector: when it shows nothing usable for a probe block, the probe builds the block
+  itself in that Inspector (ProbePanel, an empty Bitwig Inspector panel; Bitwig's block builder; the framework's Rows;
+  dev.7's access fix and the fallback to Bitwig's "nothing" panel on failure). Logged "Inspector: own panel: …".
+- The test: in the probe view, select a harness first (fresh Bitwig); the Harness block should appear in Bitwig's
+  Inspector pane, and its rows should work. Then a SubGrid first, after a restart.
+
+## 0.3.0-dev.7: the own panel's builders are called from the panel
+
+- dev.6 (user: the probe's column collapses on a harness); log: Bitwig's block builder ran on the ProbePanel, then
+  "own panel failed: IllegalAccessError … protected method aMZ.beI(dXL, dwF)" from ProbeInspector; the empty panel
+  stayed in the column, which collapsed.
+- dev.7: ProbePanel calls its protected builders itself (block(title, fill), add(group, widgets)); on any failure the
+  column gets Bitwig's own "nothing" panel back.
+- One Inspector (user: "I do not want to have 2 inspector panels"; then "Replace with ours"): while a docked probe
+  view is shown, Bitwig's Inspector in that window is switched off and the probe's column replaces it (InspectorSwap);
+  when no docked probe view is shown any more (back to the Grid view, undocked, closed), it is switched back on.
+  The probe uses the value behind Bitwig's Toggle Inspector command (aCZ.beI(ald.class) → alO.beI(aCZ.yX3()), an
+  lIU). It switches it off only if it was on, once, so the user can turn it back on by hand; it switches it on again
+  only if it switched it off. Floating probe windows keep their own column (no Bitwig Inspector there). Caveat: the
+  value is in the project's view settings, so a project saved while a probe view is shown keeps the Inspector off
+  (it comes back the next time a probe view is shown and left), and after a crash it stays off until toggled.
+
+## 0.3.0-dev.6: the column's own panel is a panel of the probe's own
+
+- dev.5 (user: harness selected, still "No item selected"); log: "own panel: no Bitwig panel in the column to build
+  with". For no target Bitwig shows a plain "No item selected" text, not an Inspector panel, so there was nothing to
+  lend the rows.
+- dev.6: ProbePanel, an empty subclass of Bitwig's Inspector panel (aMZ; its one abstract method jTT() is the
+  covariant "this panel" getter, so it returns itself). It never gets a target (aMZ.beI(yAn, …) is not called: that
+  needs one). It goes into the column first (so the theme is found through the widget tree), then Bitwig's block
+  builder makes the block on it, which goes into the panel. New risk: a mod class extending a Bitwig class (the
+  remap must carry the override of jTT to other Bitwig versions).
+- Regression fixed (user: a harness selected after a native module went to "No item selected", not before): since
+  dev.3 a non-SubGrid block cleared Bitwig's selection with the empty-space call (bju.Gef(empty)), which disposes the
+  module target the probe used to show again. Back to qaW() (0.2.x) for harness, tag and other blocks.
+
+## 0.3.0-dev.5: spike, the column's own panel for a harness
+
+- dev.4 (user): SubGrid works on the first click in the probe's column (Module panel, "shows fOH@…", SubGrid block
+  built); Bitwig's own Inspector stays "No item selected" (it follows the main window, left alone). A harness went
+  back to "No item selected": it has no modules, Bitwig's selection empties, Bitwig drops the module target
+  ("shows null"), and there is no device object.
+- Fixed: right after a SubGrid was selected, the tick read its members in Bitwig's selection as a Ctrl-click on a
+  module and made a two-item selection ("Ctrl-click on a module keeps SubGrid 6 selected with it"). The members
+  check now comes first.
+- Spike (user: "Write dev.5 spike"): the framework's blocks can't run without a Bitwig panel being built, but its Rows
+  only need a Bitwig Inspector panel object (two static helpers, a width and the panel's theme). Bitwig still builds a
+  panel for "nothing" in the column. When the column shows nothing for a probe block, the probe builds the block
+  there itself, as the framework does (Bitwig's block builder aMZ.beI(ATz title, fill, null), a dXL.unz(2) body),
+  with the existing harness, SubGrid or Selection content and the framework's Rows (new BlockContext(DEVICE, that
+  panel)), and puts it in the column's body (aZy.ymo), as aZy puts a built panel. Logged "Inspector: own panel: …".
+- To check: the Harness block appears in the column on the first harness click; it looks like a native block (header,
+  spacing); its rows work (rename, colour, Go to); switching between blocks and modules.
+
+## 0.3.0-dev.4: a selected SubGrid's members are Bitwig's selection (option 3)
+
+- dev.3 log: the empty selection ran on "SubGrid 6 selected", but Bitwig still made no device object ("panel build
+  for nothing" in both Inspectors). A press on empty space does more than that call; not pursued.
+- Why the column can't simply draw: an Inspector builds a panel only for a target object, the target's type picks the
+  panel, and the framework adds the probe's blocks only while Bitwig builds a Device or Module panel. The Device
+  target (lCP) is made lazily by Bitwig. Options discussed with the user: make lCP ourselves (document object; not
+  chosen), our own panel outside the framework (rows need a Bitwig panel object; big), or a target Bitwig makes at
+  once: the module selection.
+- dev.4 (user: "Write option 3"): selecting a SubGrid makes its members Bitwig's module selection (as Delete does,
+  dev.226). Bitwig makes the module-selection target at once, and both Inspectors build the Module panel with the
+  SubGrid block (Module context, "subgrid-module"). The probe's tick ignores its own members in Bitwig's selection;
+  deselecting the SubGrid empties Bitwig's selection when it still holds only members. Harness and tag blocks are
+  unchanged (empty selection).
+- To check: the SubGrid block on the very first click; what Bitwig's own Module rows show for the members (one or
+  "MODULES (n)"); members shown as selected in the stock Grid view while the SubGrid is selected; keyboard commands
+  that act on Bitwig's selection (arrow keys, Ctrl+C/D) would act on the hidden members.
+
+## 0.3.0-dev.3: a first block selection shows the device
+
+- dev.2 log: on open the column found the editor's scope ("selection scope bjM@…") but showed nothing. At the first
+  block selection (SubGrid 7) the probe noticed it ("it shows nothing and Bitwig has not shown this Grid's device
+  yet"); Bitwig made the device's target (lCP) only when the user pressed empty Grid space.
+- Cause: selecting a block clears the Grid's module selection with editor.ckt().qaW(), while a real press on empty
+  space calls bju.Gef(Collection) with an empty set (dWh → bju.Gef → Eoh.beI), and only that makes Bitwig create the
+  target. dev.3 makes the block selection use the press's call. Nothing happens on open (a version that set the
+  selection on open was written and dropped: the user asked to use the first block selection instead).
+
+## 0.3.0-dev.2: the probe's Inspector follows its own Grid editor
+
+- User (dev.1): the column appears, docked, next to Bitwig's Inspector, showing the same SubGrid block (both follow
+  the device object the probe gives Bitwig's Inspector). Decision: keep the column always (option 2), Bitwig's
+  Inspector left alone. Remaining problem, as before: the probe's blocks show only after Bitwig has shown the device.
+- dev.1 log: no "selection scope" line; the lookup from the Grid view found none, so the column showed the device
+  object only once Bitwig made it ("[probe 1] Inspector: shows lCP@…" after Bitwig's own panel).
+- Found: the Grid editor (MOm) is the duY that carries the scope (scr() returns its bjM, a bju), and it sits inside the
+  Grid view; bju.beI(widget, root) walks up from the widget. dev.2 starts from the probe's editor, so the column follows
+  the editor's selection and Bitwig makes the target for it the usual way (lCP for the device: TDZ.sCA → lCP.beI);
+  the probe creates nothing.
+
+## 0.3.0-dev.1: spike, the probe's own Inspector (Deferred #29)
+
+- Found in Bitwig: its floating window frame (aEq) already builds an Inspector of its own, at the left of the
+  content, for content that asks for one (aEp.byf; Bitwig's floating device window uses it for its Inspector
+  toggle). Recipe: aZy.beI(project, false) in a dUf scroll view (wGt(false), PJ3(true)), then a dYI row (spacing 2)
+  with the content; the model follows the selection scope around the focused widget, aZy.Gef(bju.beI(focused,
+  window)). The docked frame (baa) builds none.
+- The spike does the same inside the probe's content (so docked and floating alike): the window content is a row,
+  the Inspector column, then the fresh device panel. Each tick points the model at the selection scope around the
+  probe's Grid view (bju.beI(view, window)) and logs the scope and what the model shows ("Inspector: shows …").
+  Bitwig's own Inspector and the probe's framework blocks are unchanged.
+- Framework: Inspector upstream (Patchbay main) is 0.3.0-dev.3 with the same API as the installed 0.3.0-dev.2 (still
+  no whole-block condition); the installed dev.2 even has the Track block minimum height that main lacks.
+- Spike questions: does the column appear and look native, docked and floating; does selecting a native module in
+  the probe show its module panel; what it shows with a block or nothing selected; width and scrolling.
+
+## 0.2.2-dev.1: a harness re-routed through port tags keeps its cables
+
+- User (0.2.1 log): H1 (origin, 5 channels) fed destination #1. Wiring H1's harness port to "Tag 1" unlinked H1 from
+  #1 ("harness cable of H1 disconnected (real cables stay as ordinary cables)"), which cleared each channel's
+  targets. A receiver "Tag 1" then fed #1 again, but nothing took the 5 real cables back: they showed as ordinary
+  cables. Bitwig's cables were never touched (265 before and after).
+- A harness cable taken apart (unlink, a sender or receiver tag letting go) now parks each channel's targets with
+  the destination they went through (Saved, savedVia, as Undo keeps them) instead of dropping them. tend() takes a
+  parked cable back only when that destination is fed by this origin again (directly or through tags) and the real
+  cable from the channel's source still exists; logged "Harness: H1 takes back its cable to …". Until then it stays
+  an ordinary cable, as before. A cable deleted meanwhile is forgotten.
+- Not recovered: H1's targets cleared under 0.2.1 are gone; Undo back to before the tag, or wire them again.
+- User (2026-12-21): works. Log: H1 takes its cables back through destination #1 when re-routed through Tag 1, lets
+  them go when the tags are disconnected, and takes them back when linked again.
 
 ## 0.2.1: Save as Grid preset fixed
 

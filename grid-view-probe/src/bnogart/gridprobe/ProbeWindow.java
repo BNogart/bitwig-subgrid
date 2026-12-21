@@ -284,10 +284,23 @@ final class ProbeWindow extends dvv implements aEp {
         } catch (RuntimeException | LinkageError failure) { GridProbe.MOD.log("Grid events: could not draw the views again", failure); }
     }
 
+    private boolean deviceSelected; // dev.15
+
     private void tick() {
         try {
             if (disposed) return;
             if (gridGone) return;
+            if (!deviceSelected) { // dev.15 (user): the Grid device selected in its track when the probe opens, as a click on it
+                deviceSelected = true;
+                try { ProbeInspector.selectGridDevice(grid); }
+                catch (RuntimeException | LinkageError failure) { GridProbe.MOD.log("[probe " + number + "] Inspector: could not select the Grid device", failure); }
+            }
+            // dev.16: another device selected in Bitwig ends this Grid's block selection, as in the OG Grid; the
+            // probe then leaves the Inspector to Bitwig
+            ProbeSelection.Sel sel = ProbeSelection.current();
+            if (sel != null && sel.grid() == grid && ProbeInspector.otherDeviceSelected(grid)) ProbeSelection.clear(null, "another device selected in Bitwig");
+            MOm multi = ProbeSelection.multiEditor();
+            if (multi != null && editors.contains(multi) && ProbeSelection.multiActive(multi) && ProbeInspector.otherDeviceSelected(grid)) ProbeSelection.clearMulti("another device selected in Bitwig");
             if (gridDeleted()) {
                 gridGone = true;
                 log("its Grid was deleted; closing the probe");

@@ -1,4 +1,4 @@
-# Devices: SubGrid 0.2.1 (beta)
+# Devices: SubGrid 0.3.0 (beta)
 
 A Patchbay mod for Bitwig Studio's Grid (Poly Grid and FX Grid). It lets you organise a large patch:
 collapse modules into **SubGrids**, bundle cables into **harnesses**, and connect ports by name with
@@ -25,6 +25,10 @@ Bitwig's own Grid view still shows every module and cable as usual.
    - **Show Grid View Probe (Floating)** opens it in its own window.
    The title bar's **Undock** / **Dock** buttons switch between the two.
 3. Everything you do to knobs, cables and modules in this view edits the real device, with Undo as usual.
+4. Opening the view selects its Grid device in the track, as clicking the device does, so Bitwig's **Inspector**
+   shows the SubGrid and Harness panels from the first click. Selecting another device (an Arpeggiator, say)
+   deselects the view's SubGrid or harness and Bitwig's Inspector shows that device; clicking a SubGrid or
+   harness again selects the Grid device again.
 
 ## SubGrids
 
@@ -94,5 +98,5 @@ without it the project opens normally, just without SubGrids, harnesses and tags
 
 ## Reporting problems
 
-Please include the version (0.2.1), what you did, a screenshot, and Bitwig's log
+Please include the version (0.3.0), what you did, a screenshot, and Bitwig's log
 (`%LOCALAPPDATA%\Bitwig Studio\BitwigStudio.log`, lines starting with `[grid-view-probe]`).

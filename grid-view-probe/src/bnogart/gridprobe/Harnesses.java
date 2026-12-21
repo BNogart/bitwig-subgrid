@@ -361,6 +361,30 @@ final class Harnesses {
         return count;
     }
 
+    /**
+     * 0.2.2 (user: wiring H1's harness port to a sender tag, then a receiver tag of that name to the same destination,
+     * left H1's 5 real cables as ordinary cables): a harness cable taken apart parks each channel's targets (the real
+     * cables made through it) with the destination they went through, as Undo keeps them (Saved, savedVia), instead
+     * of forgetting them. tend() takes a parked cable back only when that destination is fed by this origin again
+     * (directly or through tags) and the real cable from the channel's source is still there; until then it stays an
+     * ordinary cable, as before.
+     */
+    private static void parkAll(Channel c, Node fallback) {
+        synchronized (c.targets) {
+            for (Map.Entry<Object, PortRef> e : c.targets.entrySet()) { Node d = c.via.get(e.getKey()); park(c, e.getValue(), d != null ? d : fallback); }
+            c.targets.clear(); c.via.clear();
+        }
+    }
+
+    private static void park(Channel c, PortRef target, Node dest) {
+        Saved s = toSaved(target);
+        if (s == null || dest == null) return; // no destination to wait for: forgotten, as before
+        synchronized (c.targets) {
+            if (!c.savedTargets.contains(s)) c.savedTargets.add(s);
+            c.savedVia.put(s, dest.number);
+        }
+    }
+
     /** dev.72: a tag lets go: a harness sender of its origin, a harness receiver of its destination. */
     private static void unlinkTag(Node t) {
         if (t.harnessTag) {
@@ -375,7 +399,7 @@ final class Harnesses {
         Node o = dest.originNode();
         if (o == null) return;
         for (Channel c : o.channels()) synchronized (c.targets) {
-            c.via.entrySet().removeIf(e -> { if (e.getValue() != dest) return false; c.targets.remove(e.getKey()); return true; });
+            c.via.entrySet().removeIf(e -> { if (e.getValue() != dest) return false; park(c, c.targets.remove(e.getKey()), dest); return true; });
         }
     }
 
@@ -431,7 +455,7 @@ final class Harnesses {
         if (other == null) return;
         if (other.tag) { // dev.72: an origin into a sender tag, or a destination fed by a receiver tag
             if (n.origin) {
-                synchronized (n.channels) { for (Channel c : n.channels) synchronized (c.targets) { c.targets.clear(); c.via.clear(); } }
+                synchronized (n.channels) { for (Channel c : n.channels) parkAll(c, null); }
                 n.link = null; if (other.link == n) other.link = null;
             } else {
                 forgetVia(n);
@@ -442,7 +466,8 @@ final class Harnesses {
             return;
         }
         Node origin = n.origin ? n : other;
-        synchronized (origin.channels) { for (Channel c : origin.channels) synchronized (c.targets) { c.targets.clear(); c.via.clear(); } }
+        Node dest = n.origin ? other : n;
+        synchronized (origin.channels) { for (Channel c : origin.channels) parkAll(c, dest); }
         n.link = null; other.link = null;
         changed();
         GridProbe.MOD.log("Harness: harness cable of " + origin.label() + " disconnected (real cables stay as ordinary cables)");
@@ -971,11 +996,17 @@ final class Harnesses {
                 for (Saved s : new ArrayList<>(c.savedTargets)) {
                     fzc port = find(s, modules, ports, false);
                     if (port != null && port.frp() instanceof zjl in) {
+                        Integer through = c.savedVia.get(s);
+                        Node dest = null;
+                        if (through != null) for (Node d : of(grid)) if (!d.tag && !d.origin && d.number == through) dest = d;
+                        // 0.2.2: a cable parked through a destination waits until that destination is fed by this origin
+                        if (through != null && in.byf() == c.source && (dest == null || dest.originNode() != origin)) continue;
                         c.savedTargets.remove(s);
-                        Integer through = c.savedVia.remove(s);
+                        c.savedVia.remove(s);
                         if (in.byf() == c.source) synchronized (c.targets) {
                             c.targets.put(in, ref(port)); repaint = true;
-                            if (through != null) for (Node d : of(grid)) if (!d.tag && !d.origin && d.number == through) c.via.put(in, d); // dev.72
+                            if (dest != null) c.via.put(in, dest); // dev.72
+                            GridProbe.MOD.log("Harness: " + origin.label() + " takes back its cable to " + describe(port) + (dest != null ? " (through destination #" + dest.number + ")" : ""));
                         }
                     }
                 }

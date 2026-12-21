@@ -745,6 +745,25 @@ public final class ProbeInspector implements InspectorProvider {
     /** Builds one Inspector's panel for the probe selection: re-targeted when it shows nothing usable. */
     private static void build(aZy inspector) throws ReflectiveOperationException {
         Object shown = selection.get(inspector);
+        // dev.17 (user: a delay before the Arpeggiator's panel; dev.16 checked on the probe's 500 ms tick): Bitwig
+        // rebuilds the Inspector at once when another device is selected; the probe stands aside in that rebuild and
+        // drops its block selection right after it
+        ProbeSelection.Sel current = ProbeSelection.current();
+        com.bitwig.flt.widget.core.device.MOm multi = ProbeSelection.multiEditor();
+        qVP grid = current != null ? current.grid() : multi != null && ProbeSelection.multiActive(multi) ? multi.QDQ() : null;
+        if (grid != null && otherDeviceSelected(grid)) {
+            rebuild.invoke(inspector, shown);
+            bitwig.obf.drf.EO().asyncExec(() -> {
+                try {
+                    if (!otherDeviceSelected(grid)) return;
+                    ProbeSelection.Sel now = ProbeSelection.current();
+                    if (now != null && now.grid() == grid) ProbeSelection.clear(null, "another device selected in Bitwig");
+                    com.bitwig.flt.widget.core.device.MOm m = ProbeSelection.multiEditor();
+                    if (m != null && ProbeSelection.multiActive(m) && m.QDQ() == grid) ProbeSelection.clearMulti("another device selected in Bitwig");
+                } catch (RuntimeException | LinkageError failure) { GridProbe.MOD.log("Selection: could not deselect after another device was selected", failure); }
+            });
+            return;
+        }
         if (ProbeSelection.current() != null && !usable(shown)) {
             Object target = target(inspector);
             if (target instanceof yAn y) {
@@ -754,8 +773,107 @@ public final class ProbeInspector implements InspectorProvider {
                 return;
             }
             trace("Inspector: it shows nothing and Bitwig has not shown this Grid's device yet (it makes that object only when it shows it); select a native module or the Grid device once");
+            ProbeSelection.Sel sel = ProbeSelection.current();
+            Object made = sel == null ? null : selectGridDevice(sel.grid()); // dev.15 (also when the probe opens)
+            if (made instanceof yAn y) { inspector.sCA(y); return; }
+            rebuild.invoke(inspector, shown); // as 0.2.x: Bitwig's own panel until its device is selected
+            return;
         }
         rebuild.invoke(inspector, shown);
+    }
+
+    // ---- dev.15: the Grid device selected in its track, as a click on the device does ----------------------------
+    // dev.14 log (after the user's click on the device): the Grid's Inspector object Bitwig shows (lCP) is the target of
+    // the track's device selection, ".../owned_main_tracks#N/display_settings(display …)/device_selection" (its
+    // selection_properties). dev.11–14 aimed at the Grid editor's module selection (".../child_components#7/
+    // display_settings(…)/selection", owned by the Grid patch nWI, not a device): wrong selection, removed.
+    // User: select the actual Grid device when the probe opens. The probe puts the Grid's device (the sgH whose Grid
+    // is this one) in that track's device selection with the public method Bitwig's selection code uses
+    // (Eoh.beI(Collection)), unless Bitwig already shows this device; Bitwig makes lCP itself (Eoh.cHh: the device
+    // kind TDZ). Visible effect: the device becomes the selected device of its track, as after a click on it.
+
+    private static final java.util.regex.Pattern DEVICE_SELECTION = java.util.regex.Pattern.compile(".*/display_settings\\([^/]*\\)/device_selection");
+
+    /** Selects this Grid's device in its track unless it is selected there already; returns lCP or null. UI thread. */
+    static Object selectGridDevice(qVP grid) {
+        if (grid == null) return null;
+        try {
+            com.bitwig.flt.document.core.master.device.sgH device = null;
+            java.util.List<Object> ancestors = new java.util.ArrayList<>();
+            Object o = grid;
+            for (int i = 0; i < 24 && o instanceof com.bitwig.ramona.core.ytz y; i++) {
+                if (device == null && o instanceof com.bitwig.flt.document.core.master.device.sgH d && d.Qnz() == grid) device = d;
+                else if (device != null) ancestors.add(o);
+                o = y.L_();
+            }
+            if (device == null) { GridProbe.MOD.log("Inspector: this Grid's device not found among its parents; not selected"); return null; }
+            bitwig.obf.Eoh chosen = null; int found = 0;
+            for (Object a : ancestors) { // the nearest ancestor (the track) with a device selection of its own
+                if (!(a instanceof com.bitwig.ramona.core.IqI tree)) continue;
+                for (Object e : com.bitwig.ramona.core.m1k.Gef(tree, bitwig.obf.Eoh.class, (String) null)) {
+                    if (!(e instanceof bitwig.obf.Eoh eoh) || !alive(eoh) || !DEVICE_SELECTION.matcher(String.valueOf(eoh)).matches()) continue;
+                    Object settings = eoh.L_();
+                    if (settings instanceof com.bitwig.ramona.core.ytz st && st.L_() == a) { found++; if (chosen == null) chosen = eoh; }
+                }
+                if (chosen != null) break;
+            }
+            if (chosen == null) { GridProbe.MOD.log("Inspector: no device selection found for this Grid's track; device not selected"); return null; }
+            if (found > 1) GridProbe.MOD.log("Inspector: " + found + " device selections on this track (one per display); using " + chosen);
+            synchronized (TRACK_SELECTION) { TRACK_SELECTION.put(grid, new Object[] { chosen, device }); } // dev.16
+            Object existing = targetOf(chosen);
+            // dev.16: the track's Inspector object is shared (it follows the selected device), so "already selected"
+            // is read from the selection's items, not from the object
+            java.util.List<?> held = items(chosen);
+            if (existing instanceof bitwig.obf.lCP && alive(existing) && held != null && held.contains(device)) {
+                synchronized (BY_GRID) { BY_GRID.put(grid, new java.lang.ref.WeakReference<>(existing)); }
+                return existing;
+            }
+            chosen.beI(java.util.List.of(device)); // as a click on the device
+            Object made = targetOf(chosen);
+            boolean ok = made instanceof bitwig.obf.lCP && alive(made);
+            GridProbe.MOD.log(ok ? "Inspector: Grid device \"" + device + "\" selected in its track (as a click); Bitwig made its Inspector object " + made
+                    : "Inspector: Grid device \"" + device + "\" selected in its track, but Bitwig made no Inspector object (" + GridProbe.describe(made) + "; " + chosen + ")");
+            if (!ok) return null;
+            synchronized (BY_GRID) { BY_GRID.put(grid, new java.lang.ref.WeakReference<>(made)); }
+            return made;
+        } catch (RuntimeException | LinkageError failure) {
+            GridProbe.MOD.log("Inspector: could not select the Grid device in its track", failure);
+            return null;
+        }
+    }
+
+    /** dev.16: per Grid, its track's device selection and its device (from selectGridDevice). */
+    private static final java.util.Map<qVP, Object[]> TRACK_SELECTION = new WeakHashMap<>();
+
+    /** The items a selection holds (Muq.CMT; null when it holds none), or null. */
+    private static java.util.List<?> items(bitwig.obf.Eoh selection) {
+        try {
+            java.lang.reflect.Field f = bitwig.obf.Muq.class.getDeclaredField("CMT");
+            f.setAccessible(true);
+            return f.get(selection) instanceof java.util.List<?> l ? l : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) { return null; }
+    }
+
+    /**
+     * dev.16 (user: the Arpeggiator's Inspector does not show while the probe is open): true when the track's device
+     * selection holds devices but not this Grid's (the user selected another device in Bitwig). Unknown is false.
+     */
+    static boolean otherDeviceSelected(qVP grid) {
+        Object[] known;
+        synchronized (TRACK_SELECTION) { known = TRACK_SELECTION.get(grid); }
+        if (known == null || !(known[0] instanceof bitwig.obf.Eoh selection) || !alive(selection)) return false;
+        java.util.List<?> held = items(selection);
+        return held != null && !held.isEmpty() && !held.contains(known[1]);
+    }
+
+    /** The selection's current target (its field of type zJr), read by reflection: not in the compile jar. */
+    private static Object targetOf(bitwig.obf.Eoh selection) {
+        for (Class<?> c = selection.getClass(); c != null && c != Object.class; c = c.getSuperclass())
+            for (Field f : c.getDeclaredFields())
+                if (!Modifier.isStatic(f.getModifiers()) && f.getType().getSimpleName().equals("zJr")) {
+                    try { f.setAccessible(true); return f.get(selection); } catch (ReflectiveOperationException | RuntimeException e) { return null; }
+                }
+        return null;
     }
 
     /** The probe's selection changed: every known Inspector builds its panel again (once per UI turn). */
